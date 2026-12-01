@@ -113,6 +113,11 @@ function callMessage(info: PushTargets, token: string): TokenMessage {
         aps: {
           alert: { title: info.sender_name, body: video ? "Incoming video call" : "Incoming voice call" },
           sound: "default",
+          // The app registers this category with Accept / Decline buttons.
+          category: "incoming_call",
+          "content-available": 1,
+          "interruption-level": "time-sensitive",
+          "thread-id": info.chat_id,
         },
       },
     },
@@ -137,7 +142,16 @@ function chatMessage(info: PushTargets, token: string): TokenMessage {
     android: { priority: "high" },
     apns: {
       headers: { "apns-priority": "10", "apns-push-type": "alert" },
-      payload: { aps: { alert: { title, body: preview }, sound: "default", "thread-id": info.chat_id } },
+      payload: {
+        aps: {
+          alert: { title, body: preview },
+          sound: "default",
+          category: "new_message",
+          "content-available": 1,
+          "interruption-level": "time-sensitive",
+          "thread-id": info.chat_id,
+        },
+      },
     },
   };
 }

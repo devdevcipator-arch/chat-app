@@ -57,7 +57,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: "com.devcipator.chatApp",
     buildNumber: String(buildNumber),
     supportsTablet: false,
-    ...(pushIos ? { googleServicesFile: "./GoogleService-Info.plist" } : {}),
+    ...(pushIos
+      ? {
+          googleServicesFile: "./GoogleService-Info.plist",
+          // Without this entitlement iOS never hands out an APNs token, so FCM can't deliver.
+          entitlements: { "aps-environment": "production" },
+        }
+      : {}),
     infoPlist: {
       CFBundleDisplayName: "Chat App",
       NSCameraUsageDescription: "Chat App uses the camera for video calls and to take photos and videos to share in chats.",
@@ -66,7 +72,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         "Chat App needs access to your photo library so you can share photos and videos and set a profile picture.",
       NSPhotoLibraryAddUsageDescription: "Chat App saves photos and videos you download from chats to your photo library.",
       // Calls keep their audio when the app goes to the background.
-      UIBackgroundModes: ["audio", ...(pushIos ? ["voip", "remote-notification"] : [])],
+      UIBackgroundModes: ["audio", ...(pushIos ? ["voip", "fetch", "remote-notification"] : [])],
       ITSAppUsesNonExemptEncryption: false,
     },
   },

@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { PUSH_COMPILED_IN } from "./push";
 
 /**
@@ -15,6 +16,9 @@ if (PUSH_COMPILED_IN) {
 
     const onData = async (data: Record<string, unknown> | undefined) => {
       if (typeof data?.chatId !== "string") return;
+      // iOS already displays the push's APNs alert (with Accept / Decline via
+      // its category); drawing a second copy here would duplicate it.
+      if (Platform.OS === "ios") return;
       if (data.type === "incoming_call" && typeof data.callId === "string") {
         await push.showIncomingCall(data as unknown as import("./callNotifications").CallPush);
       } else if (data.type === "new_message" && typeof data.messageId === "string") {

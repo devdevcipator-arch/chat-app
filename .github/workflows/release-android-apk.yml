@@ -97,7 +97,7 @@ jobs:
             fi
             echo "Push notifications: enabled"
           else
-            echo "Push notifications: not configured (no GOOGLE_SERVICES_JSON_BASE64 secret)"
+            echo "::warning::Push notifications: not configured (no GOOGLE_SERVICES_JSON_BASE64 secret). The APK can't receive pushes while closed."
           fi
 
       - name: Install dependencies

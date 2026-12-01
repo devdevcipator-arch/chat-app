@@ -4,6 +4,7 @@ import { Ringer } from "../calls/ringer";
 import { type AgoraToken, CallRepo, StartCallError } from "../data/calls";
 import { ProfileRepo } from "../data/profiles";
 import { AppError } from "../lib/errors";
+import { IS_EXPO_GO } from "../lib/expoGo";
 import { storage } from "../lib/storage";
 import { type CallRow, type Profile, profileName } from "../models/types";
 import { notifyPush } from "../services/pushNotify";
@@ -84,6 +85,7 @@ function prefetchToken(row: CallRow) {
   token.catch(() => {}); // connect() retries with a fresh fetch
   prefetched = { callId: row.id, token };
   // Load the native Agora module now too, not on the first tap.
+  if (IS_EXPO_GO) return;
   try {
     loadAgora();
   } catch {}
@@ -345,6 +347,12 @@ async function connect() {
   if (g !== gen) return;
   agoraError = null;
 
+  if (IS_EXPO_GO) {
+    // Agora's native SDK isn't in Expo Go: end cleanly instead of crashing.
+    await CallRepo.end(row.id);
+    finish("Calls need the installed app build (not available in Expo Go).");
+    return;
+  }
   const A = loadAgora();
   const rtc = A.createAgoraRtcEngine();
   engine = rtc;

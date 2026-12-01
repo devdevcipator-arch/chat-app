@@ -59,11 +59,30 @@ jobs:
             echo "EXPO_PUBLIC_R2_PUBLIC_BASE=$R2_PUBLIC_BASE"
           } > .env
 
+      # Push (FCM via APNs) is compiled in only when a secret holds the Firebase
+      # GoogleService-Info.plist, base64-encoded (GOOGLE_SERVICE_INFO_PLIST_BASE64,
+      # preferred) or as plain XML (GOOGLE_SERVICE_INFO_PLIST).
       - name: Write GoogleService-Info.plist (optional)
         env:
+          GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
           GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
         run: |
-          if [ -n "$GOOGLE_SERVICE_INFO_PLIST" ]; then printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" > GoogleService-Info.plist; fi
+          if [ -n "$GOOGLE_SERVICE_INFO_PLIST_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | tr -d '[:space:]' | base64 --decode > GoogleService-Info.plist
+          elif [ -n "$GOOGLE_SERVICE_INFO_PLIST" ]; then
+            printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" > GoogleService-Info.plist
+          fi
+          if [ -f GoogleService-Info.plist ]; then
+            # A corrupt secret must fail here, not ship an IPA without push.
+            if ! plutil -lint GoogleService-Info.plist >/dev/null || ! /usr/libexec/PlistBuddy -c "Print :GOOGLE_APP_ID" GoogleService-Info.plist >/dev/null; then
+              rm -f GoogleService-Info.plist
+              echo "::error::The Firebase secret is not a valid GoogleService-Info.plist."
+              exit 1
+            fi
+            echo "Push notifications: enabled"
+          else
+            echo "::warning::Push notifications: not configured (no GOOGLE_SERVICE_INFO_PLIST_BASE64 secret). The IPA can't receive pushes while closed."
+          fi
 
       # Use the image's default Xcode 27.x (27.1 today) and refuse anything older,
       # so a runner image change fails loudly here instead of deep in the build.

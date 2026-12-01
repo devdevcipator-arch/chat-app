@@ -1,4 +1,5 @@
 import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
 import { CallRepo } from "../data/calls";
 import { Calls } from "../state/calls";
 import { usePushPref } from "./push";
@@ -36,6 +37,30 @@ export async function ensureCallChannel() {
     vibrationPattern: [300, 500, 300, 500],
     sound: "default",
   });
+}
+
+/**
+ * iOS: the server tags call pushes with this APNs category, so the system
+ * alert shows Accept / Decline even when the app was killed (iOS displays
+ * remote alerts itself; no app code runs until a button is pressed).
+ */
+export const IOS_CALL_CATEGORY = "incoming_call";
+export const IOS_MESSAGE_CATEGORY = "new_message";
+
+export async function ensureIosCategories() {
+  if (Platform.OS !== "ios") return;
+  await notifee()
+    .default.setNotificationCategories([
+      {
+        id: IOS_CALL_CATEGORY,
+        actions: [
+          { id: ACCEPT, title: "Accept", foreground: true },
+          { id: DECLINE, title: "Decline", destructive: true },
+        ],
+      },
+      { id: IOS_MESSAGE_CATEGORY, actions: [] },
+    ])
+    .catch(() => {});
 }
 
 async function ensureMessageChannel() {
@@ -103,6 +128,7 @@ export async function showIncomingCall(data: CallPush) {
         { title: "Accept", pressAction: { id: ACCEPT, launchActivity: "default" } },
       ],
     },
+    ios: { categoryId: IOS_CALL_CATEGORY, sound: "default", interruptionLevel: "timeSensitive" },
   });
   await dismissLocalCopy(id);
   await stopRingingWhenCallEnds(data.callId);
@@ -138,7 +164,7 @@ export async function showMessage(data: MessagePush) {
     id,
     title: data.title || data.senderName || "New message",
     body: data.preview || "New message",
-    data: { kind: "message", chatId: data.chatId },
+    data: { kind: "message", chatId: data.chatId, messageId: data.messageId },
     android: {
       channelId: MESSAGE_CHANNEL,
       importance: n.AndroidImportance.HIGH,
@@ -147,6 +173,7 @@ export async function showMessage(data: MessagePush) {
       autoCancel: true,
       pressAction: { id: "default", launchActivity: "default" },
     },
+    ios: { categoryId: IOS_MESSAGE_CATEGORY, sound: "default", threadId: data.chatId },
   });
   await dismissLocalCopy(id);
 }
@@ -178,7 +205,34 @@ export async function onAppReady() {
     const initial = await notifee().default.getInitialNotification();
     if (initial) await handleNotificationPress(initial.pressAction?.id, initial.notification);
   } catch {}
+  // iOS shows remote alerts itself: a tap on one may reach the app through
+  // Firebase rather than Notifee. Same handler; duplicates are dropped.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const m = require("@react-native-firebase/messaging") as typeof import("@react-native-firebase/messaging");
+    const messaging = m.getMessaging();
+    const opened = await m.getInitialNotification(messaging);
+    if (opened?.data) await handleNotificationPress(undefined, { id: opened.messageId, data: opened.data });
+    if (!unsubscribeOpened) {
+      unsubscribeOpened = m.onNotificationOpenedApp(messaging, (message) => {
+        if (message.data) void handleNotificationPress(undefined, { id: message.messageId, data: message.data });
+      });
+    }
+  } catch {}
   flushPendingChat();
+}
+
+let unsubscribeOpened: (() => void) | null = null;
+
+/**
+ * Remote pushes carry `type` ("incoming_call" / "new_message"); notifications
+ * this app displays carry `kind`. Both are handled the same way.
+ */
+function normalize(data: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!data || data.kind) return data;
+  if (data.type === "incoming_call") return { ...data, kind: "call" };
+  if (data.type === "new_message") return { ...data, kind: "message" };
+  return data;
 }
 
 export function onAppSignedOut() {
@@ -191,8 +245,11 @@ export async function handleNotificationPress(
   actionId: string | undefined,
   notification: { id?: string; data?: Record<string, unknown> } | undefined,
 ) {
-  const data = notification?.data;
-  const key = `${notification?.id}:${actionId}`;
+  const data = normalize(notification?.data);
+  // Keyed by content, not notification id: the same tap can arrive through
+  // both Notifee and Firebase with different ids.
+  const ref = data?.kind === "call" ? data.callId : (data?.messageId ?? notification?.id);
+  const key = `${String(data?.kind)}:${String(ref)}:${actionId ?? "default"}`;
   if (handledPresses.has(key)) return;
   handledPresses.add(key);
 

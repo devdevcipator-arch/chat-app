@@ -9,7 +9,7 @@ import { AppError, dbErrorMessage } from "../../lib/errors";
 import { normalizeDisplayName } from "../../lib/username";
 import { type ThemePreference, avatarImageUrl, profileName } from "../../models/types";
 import { compressAvatar, pickPhoto } from "../../features/chat/attachments";
-import { PUSH_COMPILED_IN, Push, usePushPref } from "../../services/push";
+import { PUSH_COMPILED_IN, Push, usePushPref, usePushStatus } from "../../services/push";
 import { Auth, useAuth } from "../../state/auth";
 import { Realtime } from "../../state/realtime";
 import { Theme, useThemePref } from "../../state/theme";
@@ -32,6 +32,7 @@ export default function Settings() {
   const email = useAuth((st) => st.email);
   const themePref = useThemePref((st) => st.pref);
   const pushOn = usePushPref((st) => st.enabled);
+  const pushStatus = usePushStatus();
   const [name, setName] = useState(me.displayName ?? "");
   const [savingName, setSavingName] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -183,6 +184,21 @@ export default function Settings() {
                 {PUSH_COMPILED_IN
                   ? "New messages and incoming calls, even when the app is closed."
                   : "New messages and incoming calls while the app is open or in the background."}
+              </Text>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{
+                  fontSize: 12,
+                  marginTop: 4,
+                  color:
+                    pushStatus.state === "active"
+                      ? "#2E9E5B"
+                      : pushStatus.state === "pending" || pushStatus.state === "off"
+                        ? c.muted
+                        : c.error,
+                }}
+              >
+                {pushStatus.detail}
               </Text>
             </View>
             <Switch
