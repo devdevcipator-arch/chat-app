@@ -15,3 +15,6 @@ Thumbs.db
 *.jks
 *.keystore
 key.properties
+
+# Firebase Admin SDK service-account keys (server secret, never commit)
+*firebase-adminsdk*.json

@@ -123,7 +123,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           extraProguardRules: PROGUARD_RULES,
           useLegacyPackaging: true,
         },
-        ios: pushIos ? { useFrameworks: "static" } : {},
+        // react-native-firebase >= 27 resolves firebase-ios-sdk via SPM; with static
+        // linkage each RNFB pod embeds its own copy and pod install refuses to run.
+        ios: pushIos ? { useFrameworks: "dynamic" } : {},
       },
     ],
     [
