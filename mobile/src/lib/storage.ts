@@ -82,10 +82,20 @@ function fileBackedStore(): Store {
  * microseconds, so screens hydrate on their very first render). Only Expo Go,
  * which lacks MMKV, falls back to the file-backed store above.
  */
-export const storage: Store = IS_EXPO_GO
-  ? fileBackedStore()
-  : // eslint-disable-next-line @typescript-eslint/no-require-imports
-    (require("react-native-mmkv") as typeof import("react-native-mmkv")).createMMKV({ id: "chat-app" });
+function createStore(): Store {
+  if (IS_EXPO_GO) return fileBackedStore();
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require("react-native-mmkv") as typeof import("react-native-mmkv")).createMMKV({ id: "chat-app" });
+  } catch (e) {
+    // This module loads before the first screen, so a throw here would kill
+    // the app at launch (e.g. an unreadable MMKV file after an update).
+    console.warn("MMKV unavailable, using the file-backed store", e);
+    return fileBackedStore();
+  }
+}
+
+export const storage: Store = createStore();
 
 export function readJson<T>(key: string): T | null {
   try {
