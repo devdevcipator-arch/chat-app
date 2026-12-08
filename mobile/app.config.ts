@@ -31,6 +31,16 @@ const PROGUARD_RULES = `
 -dontwarn app.notifee.**
 -keep class com.google.firebase.** { *; }
 -dontwarn com.google.firebase.**
+# Room creates each generated *_Impl database (e.g. WorkManager's
+# WorkDatabase_Impl, pulled in by Notifee/Firebase) via reflection. Without
+# this R8 strips the no-arg constructor and the app crashes at launch in
+# androidx.startup.InitializationProvider.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+# WorkManager instantiates workers and input mergers by class name.
+-keep class * extends androidx.work.ListenableWorker {
+  public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class * extends androidx.work.InputMerger { public <init>(); }
 # Local Expo module (found by name at runtime).
 -keep class expo.modules.calllockscreen.** { *; }
 # Native method names must survive obfuscation.
